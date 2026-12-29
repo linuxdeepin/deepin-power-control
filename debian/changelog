@@ -1,3 +1,17 @@
+deepin-power-control (2.0.11) stable; urgency=medium
+
+  * Restore the device-idle base/mode config changes from c2907d7 that
+    were reverted when the feature was deferred: add explicit CPU_BOOST,
+    CPU_HWP_DYN_BOOST, PLATFORM_PROFILE and SATA_LINKPWR restore values
+    to the base config, and the mode overrides for performance, saving
+    and lowbat.
+  * Enable CPU_HWP_DYN_BOOST only in performance mode; base, balance,
+    saving and lowbat keep it disabled (0). Balanced mode therefore
+    never enables additional HWP boost and does not consume extra power;
+    a previously enabled external setting is normalized to 0.
+
+ -- xinpeng.wang <wangxinpeng@uniontech.com>  Tue, 29 Dec 2026 20:59:04 +0800
+
 deepin-power-control (2.0.10) unstable; urgency=medium
 
   * Force the runtime PM of the AMDI0010 platform I2C controller (hosting
