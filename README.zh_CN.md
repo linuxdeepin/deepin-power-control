@@ -3,6 +3,9 @@
 DDE 桌面环境的电源管理模式控制组件。实现桌面的四种性能模式（性能模式 /
 平衡模式 / 节能模式 / 低电量模式），并通过驱动
 [TLP](https://linrunner.de/tlp/)（Linux 电源管理工具集）应用对应的电源策略。
+当 TLP 未安装或 `tlp.service` 未处于 active 状态时，会回退到标准
+[power-profiles-daemon](https://gitlab.freedesktop.org/upower/power-profiles-daemon)
+D-Bus 接口，而不读取或修改本机的 tuned 配置。
 
 ## 功能特性
 
@@ -10,6 +13,13 @@ DDE 桌面环境的电源管理模式控制组件。实现桌面的四种性能�
   `saving`（节能）、`lowbat`（低电量），可通过 DDE 或命令行切换。
 - **基于 TLP 的策略**：为每种模式生成 TLP 配置片段，由 TLP 应用
   CPU、磁盘、PCIe、USB、GPU 及平台功耗设置。
+- **Power Profiles 回退**：每次进程启动时检查 TLP 是否存在且
+  `tlp.service` 是否 active；否则通过标准
+  `org.freedesktop.UPower.PowerProfiles`（兼容旧名
+  `net.hadess.PowerProfiles`）设置 `ActiveProfile`。回退映射为
+  `performance` → `performance`、`balance` → `balanced`、
+  `saving`/`lowbat` → `power-saver`；`--dev-idle` 等仅 TLP 支持的
+  选项在该模式下会被忽略。
 - **规则框架（YAML）**：支持模式与硬件匹配的规则，动作分三种：
   - `config`：输出 TLP 配置键；
   - `write`：写入经校验的 sysfs 值；
@@ -51,7 +61,9 @@ sudo deepin-power-control init-start                  # 开机应用
 
 ## 运行时依赖
 
-- **TLP**（GPL-2.0-or-later）——通过其命令行接口调用。
+- **TLP**（GPL-2.0-or-later）——主后端，仅在已安装且服务运行时通过命令行接口调用。
+- **兼容 power-profiles-daemon 的服务**——TLP 不可用或未运行时的标准 D-Bus
+  回退（`org.freedesktop.UPower.PowerProfiles`），例如 `tuned-ppd`。
 - **iw** —— 无线电源管理支持。
 
 ## 许可证
@@ -63,5 +75,6 @@ sudo deepin-power-control init-start                  # 开机应用
 以下库被静态链接进二进制：
 
 - [Cobra](https://github.com/spf13/cobra) – Apache-2.0
+- [godbus/dbus](https://github.com/godbus/dbus) – BSD-2-Clause
 - [ini.v1](https://gopkg.in/ini.v1) – Apache-2.0
 - [yaml.v2](https://gopkg.in/yaml.v2) – Apache-2.0

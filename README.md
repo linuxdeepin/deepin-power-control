@@ -4,7 +4,9 @@ Deepin power mode management component for the DDE desktop environment. It
 implements the four performance modes (performance / balance / saving /
 low battery) of the desktop and applies the corresponding power policy by
 driving [TLP](https://linrunner.de/tlp/), the Linux power management
-toolkit.
+toolkit. When TLP is not installed or `tlp.service` is not active, it falls
+back to the standard [power-profiles-daemon](https://gitlab.freedesktop.org/upower/power-profiles-daemon)
+D-Bus interface instead of touching the local tuned configuration.
 
 ## Features
 
@@ -12,6 +14,13 @@ toolkit.
   (low battery), switchable through DDE or via the command line.
 - **TLP-based policy**: generates per-mode TLP configuration fragments and
   lets TLP apply CPU, disk, PCIe, USB, GPU and platform power settings.
+- **Power Profiles fallback**: on each process start it checks whether TLP
+  exists and `tlp.service` is active. If not, it switches the standard
+  `ActiveProfile` through `org.freedesktop.UPower.PowerProfiles` (with the
+  legacy `net.hadess.PowerProfiles` name as a compatibility fallback). The
+  fallback maps `performance` → `performance`, `balance` → `balanced`, and
+  both `saving` and `lowbat` → `power-saver`; TLP-only options such as
+  `--dev-idle` are ignored in this mode.
 - **Rule framework (YAML)**: mode and hardware aware rules with three
   action types:
   - `config` – emit TLP configuration keys,
@@ -57,7 +66,11 @@ Run `deepin-power-control --help` for all commands and options.
 
 ## Runtime dependencies
 
-- **TLP** (GPL-2.0-or-later) – invoked via its command line interface.
+- **TLP** (GPL-2.0-or-later) – primary backend, invoked via its command line
+  interface when installed and active.
+- **power-profiles-daemon compatible service** – standard D-Bus fallback
+  (`org.freedesktop.UPower.PowerProfiles`) used when TLP is unavailable or
+  inactive, for example `tuned-ppd`.
 - **iw** – wireless power management support.
 
 ## License
@@ -70,5 +83,6 @@ later](LICENSE).
 The following libraries are statically linked into the binary:
 
 - [Cobra](https://github.com/spf13/cobra) – Apache-2.0
+- [godbus/dbus](https://github.com/godbus/dbus) – BSD-2-Clause
 - [ini.v1](https://gopkg.in/ini.v1) – Apache-2.0
 - [yaml.v2](https://gopkg.in/yaml.v2) – Apache-2.0

@@ -14,6 +14,8 @@ import (
 	"deepin-power-control/internal/features"
 	"deepin-power-control/internal/global"
 	"deepin-power-control/internal/monitor"
+	"deepin-power-control/internal/ppd"
+	"deepin-power-control/internal/tlp"
 	"deepin-power-control/internal/utils"
 
 	"github.com/spf13/cobra"
@@ -28,11 +30,21 @@ var (
 
 	debugTarget string
 	debugExpect string
+
+	// tlpActive is resolved once per process in PersistentPreRun.
+	tlpActive bool
 )
 
 func checkRoot() error {
 	if os.Geteuid() != 0 {
 		return fmt.Errorf("this command must be run as root (UID 0)")
+	}
+	return nil
+}
+
+func requireTLP() error {
+	if !tlpActive {
+		return fmt.Errorf("TLP debug commands require TLP to be installed and tlp.service to be active")
 	}
 	return nil
 }
@@ -56,6 +68,8 @@ var rootCmd = &cobra.Command{
 			global.SetLogLevel(global.LevelDebug)
 		}
 		global.Debug("Debug mode enabled")
+		tlpActive = tlp.Active()
+		global.Debug("TLP active: %v", tlpActive)
 	},
 	Run: func(cmd *cobra.Command, args []string) {
 		cmd.Help()
@@ -78,35 +92,46 @@ var setCmd = &cobra.Command{
 		if err := checkRoot(); err != nil {
 			return err
 		}
-		if err := utils.LockTlp(); err != nil {
+		if err := utils.LockPower(); err != nil {
 			return err
 		}
-		defer utils.UnlockTlp()
+		defer utils.UnlockPower()
 
 		mode := args[0]
-		features.SetDevIdleEnabled(devIdle)
 		global.Info("Applying power mode: %s", mode)
-		if err := config.ApplyMode(mode); err != nil {
-			return fmt.Errorf("failed to apply mode: %w", err)
+		if tlpActive {
+			features.SetDevIdleEnabled(devIdle)
+			if err := config.ApplyMode(mode); err != nil {
+				return fmt.Errorf("failed to apply mode: %w", err)
+			}
+			return config.InitStart()
 		}
-		return config.InitStart()
+
+		global.Info("TLP is not installed or tlp.service is not active; falling back to power-profiles-daemon")
+		if err := ppd.SetMode(mode, devIdle); err != nil {
+			return fmt.Errorf("failed to apply mode with power-profiles-daemon fallback: %w", err)
+		}
+		return nil
 	},
 }
 
 var initStartCmd = &cobra.Command{
 	Use:   "init-start",
-	Short: "Start TLP service without changing config",
+	Short: "Initialize power control without changing mode",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if err := checkRoot(); err != nil {
 			return err
 		}
-		if err := utils.LockTlp(); err != nil {
+		if err := utils.LockPower(); err != nil {
 			return err
 		}
-		defer utils.UnlockTlp()
+		defer utils.UnlockPower()
 
-		global.Info("Initializing TLP service...")
-		return config.InitStart()
+		if tlpActive {
+			return config.InitStart()
+		}
+		global.Info("TLP is not installed or tlp.service is not active; skipping init-start in power-profiles-daemon fallback")
+		return nil
 	},
 }
 
@@ -156,6 +181,9 @@ var debugInitCmd = &cobra.Command{
 		if err := checkRoot(); err != nil {
 			return err
 		}
+		if err := requireTLP(); err != nil {
+			return err
+		}
 		if debugTarget == "" || debugExpect == "" {
 			return fmt.Errorf("--target and --expect are required")
 		}
@@ -181,6 +209,9 @@ var debugResumeCmd = &cobra.Command{
 		if err := checkRoot(); err != nil {
 			return err
 		}
+		if err := requireTLP(); err != nil {
+			return err
+		}
 
 		engine := debugger.NewEngine(nil)
 
@@ -193,6 +224,9 @@ var debugAbortCmd = &cobra.Command{
 	Short: "Abort an existing debug session",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if err := checkRoot(); err != nil {
+			return err
+		}
+		if err := requireTLP(); err != nil {
 			return err
 		}
 

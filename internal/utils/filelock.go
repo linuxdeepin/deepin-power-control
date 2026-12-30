@@ -106,7 +106,7 @@ func (l *FileLock) Unlock() error {
 // --- Global Pre-defined Locks ---
 // You can still provide easy-to-use instances for standard tasks
 
-var tlpLock = NewFileLock("/run/deepin-power-control.lock", 3*time.Second)
+var powerLock = NewFileLock("/run/deepin-power-control.lock", 3*time.Second)
 
-func LockTlp() error   { return tlpLock.Lock() }
-func UnlockTlp() error { return tlpLock.Unlock() }
+func LockPower() error   { return powerLock.Lock() }
+func UnlockPower() error { return powerLock.Unlock() }
